@@ -75,28 +75,6 @@ struct alignas(2) bfloat16_t {
     return h;
   }
 
-private:
-  struct from_32_bit_integer_t {};
-  static constexpr from_32_bit_integer_t from_32_bit_integer{};
-
-  template<class T>
-  CUTLASS_HOST_DEVICE
-  explicit bfloat16_t(from_32_bit_integer_t, T x) {
-    static_assert(cutlass::platform::is_integral<T>::value && sizeof(T) == 4, "Requires 32-bit integer");
-
-    float flt = static_cast<float>(x);
-    uint32_t bits;
-
-    #if defined(__CUDA_ARCH__)
-    bits = reinterpret_cast<uint32_t &>(flt);
-    #else
-    std::memcpy(&bits, &flt, sizeof(bits));
-    #endif
-
-    storage = uint16_t(bits >> 16);
-  }
-
-public:
   /// Default constructor
   bfloat16_t() = default;
 
@@ -152,12 +130,54 @@ public:
 
   }
 
+private:
+  template <typename Integer>
+  CUTLASS_HOST_DEVICE
+  static bfloat16_t from_32_bit_integer(Integer x) {
+    float value = static_cast<float>(x);
+    uint32_t bits;
+#if defined(__CUDA_ARCH__)
+    bits = reinterpret_cast<uint32_t const &>(value);
+#else
+    std::memcpy(&bits, &value, sizeof(bits));
+#endif
+    // A rounded FP32 midpoint must retain which side the integer was on.
+    if ((bits & 0xffffu) == 0x8000u) {
+      double const rounded = static_cast<double>(value);
+      double const exact = static_cast<double>(x);
+      if (rounded > exact) {
+        bits += (bits & 0x80000000u) ? 1u : uint32_t(-1);
+      } else if (rounded < exact) {
+        bits += (bits & 0x80000000u) ? uint32_t(-1) : 1u;
+      }
+#if defined(__CUDA_ARCH__)
+      value = reinterpret_cast<float const &>(bits);
+#else
+      std::memcpy(&value, &bits, sizeof(value));
+#endif
+    }
+    return bfloat16_t(value);
+  }
+
+public:
   /// Integer conversion - round toward nearest
   CUTLASS_HOST_DEVICE
-  explicit bfloat16_t(int x) : bfloat16_t(from_32_bit_integer, x) {}
+  explicit bfloat16_t(int x) {
+#if defined(__CUDA_ARCH__)
+    storage = bfloat16_t(__int2bfloat16_rn(x)).storage;
+#else
+    storage = from_32_bit_integer(x).storage;
+#endif
+  }
 
   CUTLASS_HOST_DEVICE
-  explicit bfloat16_t(uint32_t x) : bfloat16_t(from_32_bit_integer, x) {}
+  explicit bfloat16_t(uint32_t x) {
+#if defined(__CUDA_ARCH__)
+    storage = bfloat16_t(__uint2bfloat16_rn(x)).storage;
+#else
+    storage = from_32_bit_integer(x).storage;
+#endif
+  }
 
   /// Converts to float
   CUTLASS_HOST_DEVICE

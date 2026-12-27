@@ -216,3 +216,41 @@ TEST(bfloat16_t, host_round) {
 // Device
 //
 /////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+
+TEST(BFloat16, IntegerNearestRoundingRegression) {
+  for (int value : {515, -515, 259, -259, 512, 516, 16973823, -16973823}) {
+    const float expected = value == 515 ? 516.f :
+        value == -515 ? -516.f : value == 259 ? 260.f :
+        value == -259 ? -260.f : value == 16973823 ? 16908288.f :
+        value == -16973823 ? -16908288.f : float(value);
+    EXPECT_EQ(expected, float(cutlass::bfloat16_t(value)));
+    EXPECT_EQ(expected, float(cutlass::NumericConverter<cutlass::bfloat16_t, int>()(value)));
+  }
+  EXPECT_EQ(4294967296.0f, float(cutlass::bfloat16_t(uint32_t(0xffffffffu))));
+  EXPECT_EQ(-2147483648.0f, float(cutlass::bfloat16_t(int32_t(-2147483647 - 1))));
+}
+
+TEST(BFloat16, IntegerDirectedRoundingRegression) {
+  using cutlass::bfloat16_t;
+  using cutlass::FloatRoundStyle;
+  using RZ = cutlass::NumericConverter<bfloat16_t, int, FloatRoundStyle::round_toward_zero>;
+  using RU = cutlass::NumericConverter<bfloat16_t, int, FloatRoundStyle::round_toward_infinity>;
+  using RD = cutlass::NumericConverter<bfloat16_t, int, FloatRoundStyle::round_toward_neg_infinity>;
+  EXPECT_EQ(512.f, float(RZ{}(515)));
+  EXPECT_EQ(516.f, float(RU{}(515)));
+  EXPECT_EQ(512.f, float(RD{}(515)));
+  EXPECT_EQ(-512.f, float(RZ{}(-515)));
+  EXPECT_EQ(-512.f, float(RU{}(-515)));
+  EXPECT_EQ(-516.f, float(RD{}(-515)));
+}
+
+TEST(BFloat16, ShortIntegerDirectedRoundingRegression) {
+  using RZ = cutlass::NumericConverter<cutlass::bfloat16_t, int16_t,
+      cutlass::FloatRoundStyle::round_toward_zero>;
+  using RU = cutlass::NumericConverter<cutlass::bfloat16_t, uint16_t,
+      cutlass::FloatRoundStyle::round_toward_infinity>;
+  EXPECT_EQ(512.f, float(RZ{}(int16_t(515))));
+  EXPECT_EQ(516.f, float(RU{}(uint16_t(515))));
+}

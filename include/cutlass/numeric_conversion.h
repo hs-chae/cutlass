@@ -103,6 +103,130 @@ struct NumericConverter {
 
 /////////////////////////////////////////////////////////////////////////////////////////////////
 //
+// Partial specializations for 32-bit integer => bfloat16_t
+//
+/////////////////////////////////////////////////////////////////////////////////////////////////
+
+template <FloatRoundStyle Round>
+struct NumericConverter<bfloat16_t, int, Round> {
+  using result_type = bfloat16_t;
+  using source_type = int;
+  static FloatRoundStyle const round_style = Round;
+
+  CUTLASS_HOST_DEVICE
+  static result_type convert(source_type const & s) {
+#if defined(__CUDA_ARCH__)
+    if constexpr (Round == FloatRoundStyle::round_toward_zero) {
+      return result_type(__int2bfloat16_rz(s));
+    } else if constexpr (Round == FloatRoundStyle::round_toward_infinity) {
+      return result_type(__int2bfloat16_ru(s));
+    } else if constexpr (Round == FloatRoundStyle::round_toward_neg_infinity) {
+      return result_type(__int2bfloat16_rd(s));
+    }
+#endif
+    result_type result(s);
+    double const rounded = static_cast<double>(static_cast<float>(result));
+    double const exact = static_cast<double>(s);
+    if constexpr (Round == FloatRoundStyle::round_toward_zero) {
+      if ((exact > 0 && rounded > exact) || (exact < 0 && rounded < exact)) {
+        result = result_type::bitcast(result.raw() - 1);
+      }
+    } else if constexpr (Round == FloatRoundStyle::round_toward_infinity) {
+      if (rounded < exact) {
+        result = result_type::bitcast(result.raw() + (exact < 0 ? -1 : 1));
+      }
+    } else if constexpr (Round == FloatRoundStyle::round_toward_neg_infinity) {
+      if (rounded > exact) {
+        result = result_type::bitcast(result.raw() + (exact < 0 ? 1 : -1));
+      }
+    }
+    return result;
+  }
+
+  CUTLASS_HOST_DEVICE
+  result_type operator()(source_type const & s) const {
+    return convert(s);
+  }
+};
+
+template <FloatRoundStyle Round>
+struct NumericConverter<bfloat16_t, uint32_t, Round> {
+  using result_type = bfloat16_t;
+  using source_type = uint32_t;
+  static FloatRoundStyle const round_style = Round;
+
+  CUTLASS_HOST_DEVICE
+  static result_type convert(source_type const & s) {
+#if defined(__CUDA_ARCH__)
+    if constexpr (Round == FloatRoundStyle::round_toward_zero) {
+      return result_type(__uint2bfloat16_rz(s));
+    } else if constexpr (Round == FloatRoundStyle::round_toward_infinity) {
+      return result_type(__uint2bfloat16_ru(s));
+    } else if constexpr (Round == FloatRoundStyle::round_toward_neg_infinity) {
+      return result_type(__uint2bfloat16_rd(s));
+    }
+#endif
+    result_type result(s);
+    double const rounded = static_cast<double>(static_cast<float>(result));
+    double const exact = static_cast<double>(s);
+    if constexpr (Round == FloatRoundStyle::round_toward_zero) {
+      if ((exact > 0 && rounded > exact) || (exact < 0 && rounded < exact)) {
+        result = result_type::bitcast(result.raw() - 1);
+      }
+    } else if constexpr (Round == FloatRoundStyle::round_toward_infinity) {
+      if (rounded < exact) {
+        result = result_type::bitcast(result.raw() + (exact < 0 ? -1 : 1));
+      }
+    } else if constexpr (Round == FloatRoundStyle::round_toward_neg_infinity) {
+      if (rounded > exact) {
+        result = result_type::bitcast(result.raw() + (exact < 0 ? 1 : -1));
+      }
+    }
+    return result;
+  }
+
+  CUTLASS_HOST_DEVICE
+  result_type operator()(source_type const & s) const {
+    return convert(s);
+  }
+};
+
+template <FloatRoundStyle Round>
+struct NumericConverter<bfloat16_t, int16_t, Round> {
+  using result_type = bfloat16_t;
+  using source_type = int16_t;
+  static FloatRoundStyle const round_style = Round;
+
+  CUTLASS_HOST_DEVICE
+  static result_type convert(source_type const & s) {
+    return NumericConverter<bfloat16_t, int, Round>::convert(s);
+  }
+
+  CUTLASS_HOST_DEVICE
+  result_type operator()(source_type const & s) const {
+    return convert(s);
+  }
+};
+
+template <FloatRoundStyle Round>
+struct NumericConverter<bfloat16_t, uint16_t, Round> {
+  using result_type = bfloat16_t;
+  using source_type = uint16_t;
+  static FloatRoundStyle const round_style = Round;
+
+  CUTLASS_HOST_DEVICE
+  static result_type convert(source_type const & s) {
+    return NumericConverter<bfloat16_t, uint32_t, Round>::convert(s);
+  }
+
+  CUTLASS_HOST_DEVICE
+  result_type operator()(source_type const & s) const {
+    return convert(s);
+  }
+};
+
+/////////////////////////////////////////////////////////////////////////////////////////////////
+//
 // Partial specializations for float => int32_t
 //
 /////////////////////////////////////////////////////////////////////////////////////////////////
